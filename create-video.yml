@@ -1,0 +1,70 @@
+name: Create Video from Image and Audio
+
+on:
+  issues:
+    types: [opened]
+
+jobs:
+  create-video:
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+      
+    - name: Extract URLs from issue body
+      id: extract_urls
+      run: |
+        echo "Extracting URLs from issue body..."
+        BODY="${{ github.event.issue.body }}"
+        
+        # Extract image URL
+        IMAGE_URL=$(echo "$BODY" | grep -i 'image_url' | cut -d: -f2- | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+        if [ -z "$IMAGE_URL" ]; then
+          echo "No image_url found, using default image"
+          IMAGE_URL="https://picsum.photos/1280/720"
+        fi
+        echo "Image URL: $IMAGE_URL"
+        
+        # Extract audio URL
+        AUDIO_URL=$(echo "$BODY" | grep -i 'audio_url' | cut -d: -f2- | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+        if [ -z "$AUDIO_URL" ]; then
+          echo "No audio_url found, using default audio"
+          AUDIO_URL="https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3"
+        fi
+        echo "Audio URL: $AUDIO_URL"
+        
+        # Set outputs for next steps
+        echo "image_url=$IMAGE_URL" >> $GITHUB_OUTPUT
+        echo "audio_url=$AUDIO_URL" >> $GITHUB_OUTPUT
+        
+    - name: Setup FFmpeg
+      run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      
+    - name: Download files
+      run: |
+        echo "Downloading image..."
+        wget -q "${{ steps.extract_urls.outputs.image_url }}" -O image.jpg || wget -q "https://picsum.photos/1280/720" -O image.jpg
+        
+        echo "Downloading audio..."
+        wget -q "${{ steps.extract_urls.outputs.audio_url }}" -O audio.mp3 || wget -q "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3" -O audio.mp3
+        
+        echo "Files downloaded:"
+        ls -la
+        
+    - name: Create video
+      run: |
+        echo "Creating video with FFmpeg..."
+        ffmpeg -loop 1 -i image.jpg -i audio.mp3 \
+          -c:v libx264 -tune stillimage -c:a aac \
+          -b:a 192k -pix_fmt yuv420p -shortest \
+          -vf "scale=1280:720" \
+          -y output.mp4
+          
+        echo "Video created successfully!"
+        ls -la output.mp4
+        
+    - name: Upload video artifact
+      uses: actions/upload-artifact@v4
+      with:
+        name: video
+        path: output.mp4
