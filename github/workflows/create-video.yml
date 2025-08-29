@@ -1,0 +1,12 @@
+name: Test Workflow
+
+on:
+  issues:
+    types: [opened]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+    - name: Test Step
+      run: echo "🎉 Workflow is working! Current date: $(date)"
